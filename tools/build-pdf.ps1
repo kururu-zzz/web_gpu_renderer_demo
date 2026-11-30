@@ -17,10 +17,10 @@ $url = 'file:///' + ($html -replace '\\', '/')
 $profile = Join-Path ([System.IO.Path]::GetTempPath()) ("aether-pdf-profile-" + [guid]::NewGuid().ToString('N'))
 if (Test-Path $pdf) { Remove-Item $pdf -Force }
 
-$args = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$profile",
+$edgeArgs = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$profile",
   '--no-pdf-header-footer', '--print-to-pdf-no-header', '--virtual-time-budget=5000',
   "--print-to-pdf=$pdf", $url)
-$proc = Start-Process -FilePath $edge -ArgumentList $args -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $env:TEMP 'aether-pdf-edge.log')
+$proc = Start-Process -FilePath $edge -ArgumentList $edgeArgs -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $env:TEMP 'aether-pdf-edge.log')
 
 # Wait until the PDF exists and its size stops changing (max 120 s).
 $last = -1
