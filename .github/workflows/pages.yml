@@ -1,0 +1,52 @@
+# Publishes the renderer (public/) and the tutorial (docs/tutorial/) to GitHub Pages.
+#   /                                   -> live WebGPU demo
+#   /tutorial/                          -> tutorial (HTML, rebuilt here from the Markdown sources)
+#   /tutorial/AETHER-RT-tutorial.pdf    -> tutorial (PDF, built locally with `npm run docs:pdf` and committed)
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build tutorial HTML
+        run: node tools/build-docs.mjs
+      - name: Assemble site
+        run: |
+          mkdir -p _site/tutorial
+          cp -r public/. _site/
+          cp docs/tutorial/AETHER-RT-tutorial.html _site/tutorial/index.html
+          cp docs/tutorial/AETHER-RT-tutorial.pdf _site/tutorial/AETHER-RT-tutorial.pdf
+          touch _site/.nojekyll
+          # Nothing outside the site files may be published.
+          find _site -type f | sort
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Aether Renderer</title>
+<style>
+  :root {
+    --bg: #05070a;
+    --panel: rgba(8, 11, 16, 0.62);
+    --line: rgba(160, 200, 255, 0.12);
+    --text: #dfe7f1;
+    --dim: #7d8b9c;
+    --faint: #4a5563;
+    --cyan: #5fd4ff;
+    --amber: #ffb65c;
+    --magenta: #ff5fae;
+    --mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+  #gfx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #gfx:active { cursor: grabbing; }
+  .ui { transition: opacity .35s ease; }
+  body.hide-ui .ui { opacity: 0; pointer-events: none; }
+
+  .panel {
+    position: fixed; background: var(--panel); border: 1px solid var(--line);
+    backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    border-radius: 4px;
+  }
+  .label { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  #brand { position: fixed; top: 26px; left: 30px; pointer-events: none; }
+  #brand .mark { font-size: 13px; font-weight: 600; letter-spacing: .5em; color: #fff; }
+  #brand .mark span { color: var(--cyan); }
+  #brand .sub { margin-top: 8px; font-size: 11px; color: var(--dim); letter-spacing: .06em; }
+  #brand .doclink { display: inline-block; margin-top: 12px; font-size: 11px; color: var(--cyan); text-decoration: none; letter-spacing: .06em; pointer-events: auto; border-bottom: 1px solid rgba(95, 212, 255, .35); }
+  #brand .doclink:hover { color: #fff; }
+  #brand .rule { width: 34px; height: 1px; background: var(--cyan); margin-top: 12px; opacity: .8; }
+
+  #perf { top: 20px; right: 20px; width: 290px; padding: 16px 18px 14px; }
+  #perf .fps { display: flex; align-items: baseline; gap: 10px; }
+  #perf .fps b { font-family: var(--mono); font-size: 34px; font-weight: 500; letter-spacing: -.02em; }
+  #perf .fps i { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  #perf .res { margin-top: 6px; font-size: 11px; color: var(--dim); }
+  #perf .res em { font-style: normal; color: var(--text); }
+  #spark { display: block; width: 100%; height: 34px; margin: 10px 0 12px; }
+  .bars { display: grid; grid-template-columns: 1fr auto; row-gap: 5px; column-gap: 10px; align-items: center; }
+  .bars .name { font-size: 11px; color: var(--dim); position: relative; padding-left: 10px; }
+  .bars .name::before { content: ""; position: absolute; left: 0; top: 4px; width: 5px; height: 5px; border-radius: 1px; background: var(--c); }
+  .bars .ms { font-family: var(--mono); font-size: 11px; text-align: right; }
+  .bars .track { grid-column: 1 / -1; height: 2px; background: rgba(255,255,255,.05); margin-top: -2px; }
+  .bars .track div { height: 100%; background: var(--c); width: 0; transition: width .25s ease; }
+  #gpuTotal { margin-top: 10px; display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); }
+
+  #geo { left: 20px; bottom: 20px; width: 330px; padding: 16px 18px; }
+  #geo .hero { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 2px; }
+  #geo .hero b { font-family: var(--mono); font-size: 28px; font-weight: 500; }
+  #geo .hero span { font-size: 12px; color: var(--dim); }
+  #geo .of { font-size: 11px; color: var(--dim); }
+  #geo .of em { font-style: normal; color: var(--amber); font-family: var(--mono); }
+  .rows { margin-top: 12px; display: grid; grid-template-columns: 1fr auto; row-gap: 6px; font-size: 12px; }
+  .rows div:nth-child(odd) { color: var(--dim); }
+  .rows div:nth-child(even) { font-family: var(--mono); text-align: right; }
+  .stack { display: flex; height: 6px; margin: 14px 0 6px; border-radius: 1px; overflow: hidden; background: rgba(255,255,255,.05); }
+  .stack div { height: 100%; transition: width .25s ease; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 10px; color: var(--dim); }
+  .legend span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 1px; background: var(--c); }
+
+  #settings { right: 20px; top: 370px; width: 290px; padding: 14px 18px 14px; max-height: calc(100vh - 390px); overflow-y: auto; }
+  #settings::-webkit-scrollbar { width: 4px; }
+  #settings::-webkit-scrollbar-thumb { background: var(--line); }
+  .section + .section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin-top: 8px; }
+  .seg button, .chip, .toggle {
+    font: inherit; font-size: 10.5px; color: var(--dim); background: rgba(255,255,255,.03);
+    border: 1px solid var(--line); border-radius: 2px; padding: 6px 0; cursor: pointer; transition: color .15s, background .15s, border-color .15s;
+  }
+  .seg button:hover, .chip:hover, .toggle:hover { color: var(--text); }
+  .seg button.on, .chip.on { color: #fff; border-color: rgba(95, 212, 255, .55); background: rgba(95, 212, 255, .12); }
+  .toggles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 8px; }
+  .toggle { display: flex; align-items: center; gap: 6px; padding: 6px 8px; text-align: left; }
+  .toggle::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); flex: none; }
+  .toggle.on { color: var(--text); }
+  .toggle.on::before { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+  .slider { display: grid; grid-template-columns: 1fr auto; align-items: center; margin-top: 10px; font-size: 11px; color: var(--dim); }
+  .slider output { font-family: var(--mono); color: var(--text); }
+  .slider input { grid-column: 1 / -1; width: 100%; margin: 6px 0 0; accent-color: var(--cyan); height: 14px; }
+  .camrow { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 8px; }
+  .camrow .chip { padding: 7px 0; }
+
+  #views { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 8px; }
+  #views .chip { padding: 5px 8px; white-space: nowrap; text-align: left; }
+  #views .chip kbd { font-family: var(--mono); font-size: 9px; color: var(--faint); margin-right: 6px; }
+  #settings .head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
+  #settings .head span:last-child { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+  #settings.collapsed .body { display: none; }
+  #settings .body { margin-top: 12px; }
+  #hint { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font-size: 11px; color: var(--faint); letter-spacing: .04em; white-space: nowrap; pointer-events: none; }
+  #hint b { color: var(--dim); font-weight: 500; }
+
+  .splitLabel { position: fixed; top: 50%; font-size: 10px; letter-spacing: .2em; color: rgba(255,255,255,.75); text-transform: uppercase; pointer-events: none; padding: 5px 9px; background: rgba(0,0,0,.4); border-radius: 2px; display: none; }
+  body.split .splitLabel { display: block; }
+
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, #0c1520 0%, #05070a 70%); z-index: 10; transition: opacity .8s ease; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading .box { width: min(420px, 80vw); }
+  #loading .mark { font-size: 13px; font-weight: 600; letter-spacing: .5em; }
+  #loading .mark span { color: var(--cyan); }
+  #loading .stage { margin-top: 30px; font-size: 12px; color: var(--dim); min-height: 16px; }
+  #loading .stage b { color: var(--text); font-weight: 500; }
+  #loading .bar { margin-top: 10px; height: 1px; background: rgba(255,255,255,.08); }
+  #loading .bar div { height: 100%; width: 0; background: var(--cyan); transition: width .3s ease; box-shadow: 0 0 8px var(--cyan); }
+  #loading .detail { margin-top: 14px; font-family: var(--mono); font-size: 10.5px; color: var(--faint); line-height: 1.7; white-space: pre; }
+  #loading .error { margin-top: 18px; font-family: var(--mono); font-size: 11px; color: #ff8a8a; white-space: pre-wrap; max-height: 50vh; overflow: auto; }
+
+  @media (max-width: 900px), (max-height: 640px) {
+    #geo { display: none; }
+    #hint { display: none; }
+  }
+  @media (max-width: 700px) {
+    #settings { display: none; }
+    #perf { width: 220px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gfx"></canvas>
+
+<div id="brand" class="ui">
+  <div class="mark">AETHER<span>/</span>RT</div>
+  <div class="sub">WebGPU virtualized geometry renderer</div>
+  <div class="rule"></div>
+  <a class="doclink" href="tutorial/">実装教材を読む →</a>
+</div>
+
+<div id="perf" class="panel ui">
+  <div class="label">Performance</div>
+  <div class="fps"><b id="fps" class="num">--</b><i id="frameMs">-- ms</i></div>
+  <div class="res" id="res">&nbsp;</div>
+  <canvas id="spark" width="508" height="68"></canvas>
+  <div class="label">GPU passes</div>
+  <div class="bars" id="bars" style="margin-top:8px"></div>
+  <div id="gpuTotal"><span>GPU total</span><span class="num" id="gpuTotalMs">--</span></div>
+</div>
+
+<div id="geo" class="panel ui">
+  <div class="label">Virtualized geometry · Meshlet DAG</div>
+  <div class="hero"><b id="triCount">--</b><span>triangles drawn</span></div>
+  <div class="of">from <em id="srcTris">--</em> source triangles in view of the DAG</div>
+  <div class="stack" id="stack"></div>
+  <div class="legend" id="legend"></div>
+  <div class="rows">
+    <div>Clusters drawn</div><div id="clDrawn">--</div>
+    <div>Clusters tested</div><div id="clTested">--</div>
+    <div>Instances in frustum</div><div id="instVis">--</div>
+    <div>Meshlets in DAG</div><div id="clTotal">--</div>
+    <div>Geometry memory</div><div id="geoMem">--</div>
+  </div>
+</div>
+
+<div id="settings" class="panel ui">
+  <div class="head" id="settingsHead"><span class="label">Controls</span><span id="settingsState">hide</span></div>
+  <div class="body">
+  <div class="section">
+    <div class="label">View</div>
+    <div id="views"></div>
+  </div>
+  <div class="section">
+    <div class="label">Temporal upscaler (TAAU)</div>
+    <div class="seg" id="quality"></div>
+  </div>
+  <div class="section">
+    <div class="label">Features</div>
+    <div class="toggles" id="toggles"></div>
+  </div>
+  <div class="section">
+    <div class="label">Tuning</div>
+    <div id="sliders"></div>
+  </div>
+  <div class="section">
+    <div class="label">Camera</div>
+    <div class="camrow">
+      <button class="chip on" id="camCine">Cinematic</button>
+      <button class="chip" id="camFree">Free fly</button>
+    </div>
+  </div>
+  </div>
+</div>
+
+<div id="hint" class="ui"><b>Drag</b> look · <b>WASD QE</b> fly · <b>Shift</b> fast · <b>1–0</b> views · <b>V</b> A/B split · <b>P</b> pause · <b>H</b> hide UI</div>
+<div class="splitLabel ui" id="splitLeft">Native bilinear · no TAAU</div>
+<div class="splitLabel ui" id="splitRight">TAAU + post</div>
+
+<div id="loading">
+  <div class="box">
+    <div class="mark">AETHER<span>/</span>RT</div>
+    <div class="stage" id="loadStage">Initialising WebGPU…</div>
+    <div class="bar"><div id="loadBar"></div></div>
+    <div class="detail" id="loadDetail"></div>
+    <div class="error" id="loadError"></div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

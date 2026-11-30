@@ -1,0 +1,10 @@
+{
+  "name": "aether-renderer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "docs": "node tools/build-docs.mjs",
+    "docs:pdf": "powershell -ExecutionPolicy Bypass -File tools/build-pdf.ps1"
+  }
+}
