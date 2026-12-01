@@ -233,3 +233,7 @@ figcaption { padding: 10px 14px; font-size: 12.5px; color: var(--dim); border-to
 .btn.primary { color: #fff; border-color: rgba(95, 212, 255, .6); background: rgba(95, 212, 255, .16); }
 .cover-url { margin-top: 12px; font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: .04em; }
 @media print { .btn { font-size: 9pt; padding: 6px 12px; } }
+
+/* ------------------------------------------------------------ inline SVG diagrams */
+figure.diagram svg { display: block; width: 100%; height: auto; }
+@media print { figure.diagram svg { max-height: 232mm; } }

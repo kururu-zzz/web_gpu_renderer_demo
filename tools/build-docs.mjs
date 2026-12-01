@@ -119,7 +119,12 @@ async function blocks(lines, ctx) {
     // figure
     const img = line.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/);
     if (img) {
-      html += `<figure><img src="${await dataUri(img[2])}" alt=""><figcaption>${inline(img[1])}</figcaption></figure>\n`;
+      // SVG diagrams are inlined so their text stays crisp and selectable (also in the PDF).
+      const svg = img[2].endsWith('.svg');
+      const media = svg
+        ? (await readFile(join(docDir, img[2]), 'utf8')).replace(/<\?xml[^>]*>\s*/, '')
+        : `<img src="${await dataUri(img[2])}" alt="">`;
+      html += `<figure${svg ? ' class="diagram"' : ''}>${media}<figcaption>${inline(img[1])}</figcaption></figure>\n`;
       i++;
       continue;
     }

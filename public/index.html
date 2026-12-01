@@ -127,6 +127,46 @@
     #settings { display: none; }
     #perf { width: 220px; }
   }
+
+  /* Phones and small tablets only (touch screen + small viewport, portrait or landscape).
+     Mouse-driven desktops never match, whatever the window size. */
+  @media (pointer: coarse) and (max-width: 900px), (pointer: coarse) and (max-height: 520px) {
+    #brand { top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); }
+    #brand .mark { font-size: 11px; letter-spacing: .38em; }
+    #brand .sub, #brand .rule { display: none; }
+    #brand .doclink { margin-top: 8px; padding: 6px 0; }
+
+    /* Performance: a compact chip with FPS and resolution only. */
+    #perf { top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); width: auto; max-width: 52vw; padding: 8px 12px; }
+    #perf > .label, #spark, #perf .bars, #perf > .label + .bars, #gpuTotal { display: none; }
+    #perf .fps b { font-size: 22px; }
+    #perf .fps i { font-size: 11px; }
+    #perf .res { margin-top: 2px; font-size: 10px; line-height: 1.4; }
+
+    /* Controls: a bottom sheet that starts collapsed to a single bar. */
+    #settings {
+      display: block; top: auto; left: 0; right: 0; bottom: 0; width: auto;
+      max-height: min(62vh, calc(100vh - 90px)); border-radius: 10px 10px 0 0; border-bottom: 0;
+      padding: 12px calc(16px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+      -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    }
+    #settings .head { min-height: 28px; }
+    #settings .head::before { content: ""; position: absolute; left: 50%; top: 5px; width: 36px; height: 3px; margin-left: -18px; border-radius: 2px; background: var(--line-strong, rgba(160, 200, 255, .3)); }
+    .seg button, .chip, .toggle { padding-top: 9px; padding-bottom: 9px; }
+    .slider input { height: 24px; }
+
+    #geo, #hint { display: none; }
+    .splitLabel { font-size: 9px; padding: 4px 6px; }
+
+    /* Loading screen: keep the mesh table inside the screen. */
+    #loading .box { width: calc(100vw - 32px); }
+    #loading .detail { font-size: 9px; overflow-x: auto; }
+  }
+  @media (pointer: coarse) and (max-height: 520px) {
+    /* Landscape phone: the sheet docks to the right and stays below the FPS chip. */
+    #settings { max-height: calc(100vh - 84px); left: auto; width: min(360px, 60vw); border-radius: 10px 0 0 0; }
+    #perf { max-width: 36vw; }
+  }
 </style>
 </head>
 <body>

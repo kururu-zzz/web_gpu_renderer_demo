@@ -241,6 +241,10 @@ figcaption { padding: 10px 14px; font-size: 12.5px; color: var(--dim); border-to
 .btn.primary { color: #fff; border-color: rgba(95, 212, 255, .6); background: rgba(95, 212, 255, .16); }
 .cover-url { margin-top: 12px; font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: .04em; }
 @media print { .btn { font-size: 9pt; padding: 6px 12px; } }
+
+/* ------------------------------------------------------------ inline SVG diagrams */
+figure.diagram svg { display: block; width: 100%; height: auto; }
+@media print { figure.diagram svg { max-height: 232mm; } }
 </style>
 </head>
 <body>
@@ -416,17 +420,167 @@ figcaption { padding: 10px 14px; font-size: 12.5px; color: var(--dim); border-to
 <ol><li><strong>必要な細かさだけを描く</strong>：遠くの物は粗い LOD、近くの物は細かい LOD で描きます。しかも「メッシュ単位」ではなく「64 三角形のかたまり（クラスタ = Meshlet）単位」で選ぶので、巨大な物体の手前だけ細かく、奥は粗く描けます。</li><li><strong>見えない物を描かない</strong>：画面外（フラスタム）、裏向き（法線コーン）、手前の物に隠れた物（HZB オクルージョン）をクラスタ単位で捨てます。</li><li><strong>CPU を介さない</strong>：カリングも LOD 選択も GPU のコンピュートシェーダが行い、結果を <code>drawIndirect</code> でそのまま描きます。CPU が出すドローコールはパスごとに 1 回だけです。</li></ol>
 <p>これは Unreal Engine 5 の Nanite と同じ考え方です。</p>
 <h2 id="ch-00-overview-2">フレームの流れ</h2>
-<div class="code"><span class="lang">text</span><pre><code>CPU                         GPU
-─────────────────────────   ─────────────────────────────────────────────────────
-カメラ・アニメ更新            [Culling]      インスタンスカリング → LOD 二分探索 → クラスタカリング
-uniform/インスタンス書込み      │               (メイン視点 + 影 3 カスケード)
-コマンド記録・submit          [Geometry]     G-buffer 描画(1) → HZB 生成 → 再テスト → G-buffer 描画(2) → HZB 生成
-                             [Shadows]      カスケード影 ×3（深度のみ）
-                             [Volumetrics]  ライトのクラスタ割当 / SSAO / 体積フォグ
-                             [Lighting]     Deferred PBR + SSR + 空 + フォグ合成
-                             [TAAU]         低解像度 → 出力解像度へ時間方向アップスケール
-                             [Post]         自動露出 / DoF / モーションブラー / ブルーム / トーンマップ
-統計とGPU時間を非同期で読み戻し</code></pre></div>
+<figure class="diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1130" role="img" aria-labelledby="ff-title ff-desc" font-family="'Segoe UI Variable Text', 'Segoe UI', 'Yu Gothic UI', Meiryo, 'Hiragino Sans', sans-serif">
+  <title id="ff-title">1 フレームの処理の流れ</title>
+  <desc id="ff-desc">CPU が更新と送信を行い、GPU がカリングからポストプロセスまでの 7 段のパスを順に実行する。HZB と TAAU の履歴は次のフレームに受け渡される。</desc>
+  <defs>
+    <marker id="ff-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8796a8"/></marker>
+    <marker id="ff-arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d8bff"/></marker>
+    <marker id="ff-arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7dffb2"/></marker>
+    <marker id="ff-arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5fd4ff"/></marker>
+  </defs>
+
+  <rect x="0" y="0" width="960" height="1130" fill="#070b10"/>
+
+  <!-- lanes -->
+  <rect x="10" y="36" width="220" height="1036" rx="6" fill="#0a0f16" stroke="#1c2633"/>
+  <rect x="256" y="36" width="498" height="1036" rx="6" fill="#0a0f16" stroke="#1c2633"/>
+  <text x="26" y="62" font-size="12" letter-spacing="2.5" fill="#5fd4ff" font-family="Consolas, monospace">CPU</text>
+  <text x="62" y="62" font-size="12" fill="#8796a8">JavaScript</text>
+  <text x="272" y="62" font-size="12" letter-spacing="2.5" fill="#5fd4ff" font-family="Consolas, monospace">GPU</text>
+  <text x="308" y="62" font-size="12" fill="#8796a8">1 回の submit で順に実行</text>
+  <text x="772" y="62" font-size="12" letter-spacing="2.5" fill="#5fd4ff" font-family="Consolas, monospace">NEXT</text>
+  <text x="818" y="62" font-size="12" fill="#8796a8">次フレームへ</text>
+
+  <!-- CPU steps -->
+  <g font-size="13.5" fill="#d9e2ec">
+    <rect x="24" y="90" width="192" height="64" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <text x="38" y="118">① カメラ・アニメの更新</text>
+    <text x="38" y="139" font-size="11.5" fill="#8796a8">camera.update / world.update</text>
+
+    <rect x="24" y="176" width="192" height="64" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <text x="38" y="204">② GPU へ書き込み</text>
+    <text x="38" y="225" font-size="11.5" fill="#8796a8">行列・インスタンス・光源</text>
+
+    <rect x="24" y="262" width="192" height="64" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <text x="38" y="290">③ コマンドを記録</text>
+    <text x="38" y="311" font-size="11.5" fill="#8796a8">→ queue.submit()</text>
+
+    <rect x="24" y="966" width="192" height="64" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <text x="38" y="994">④ 統計・GPU 時間</text>
+    <text x="38" y="1015" font-size="11.5" fill="#8796a8">mapAsync で非同期に受信</text>
+  </g>
+  <line x1="120" y1="154" x2="120" y2="174" stroke="#8796a8" stroke-width="1.5" marker-end="url(#ff-arrow)"/>
+  <line x1="120" y1="240" x2="120" y2="260" stroke="#8796a8" stroke-width="1.5" marker-end="url(#ff-arrow)"/>
+  <g font-size="11.5" fill="#6d7b8c">
+    <text x="30" y="560">CPU は GPU の完了を</text>
+    <text x="30" y="578">待たずに次のフレームへ。</text>
+    <text x="30" y="602">結果は数フレーム遅れて</text>
+    <text x="30" y="620">④ に届く。</text>
+  </g>
+  <line x1="120" y1="640" x2="120" y2="950" stroke="#2a3748" stroke-width="1.5" stroke-dasharray="3 5"/>
+
+  <!-- submit connector: CPU ③ -> GPU stage 1 -->
+  <path d="M216,294 H244 V146 H266" fill="none" stroke="#5fd4ff" stroke-width="1.8" marker-end="url(#ff-arrow-cyan)"/>
+
+  <!-- GPU stages: top = 90 + 142 i, height 112 -->
+  <g font-size="13" fill="#c7d2de">
+    <!-- 1 Culling -->
+    <rect x="270" y="90" width="470" height="112" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <rect x="270" y="90" width="5" height="112" rx="2" fill="#5fd4ff"/>
+    <text x="290" y="117" font-size="16" font-weight="600" fill="#f3f7fb">Culling　カリング</text>
+    <text x="724" y="117" font-size="11.5" fill="#5fd4ff" text-anchor="end" font-family="Consolas, monospace">07 章</text>
+    <text x="290" y="142">インスタンス判定 → LOD 二分探索 → クラスタ判定</text>
+    <text x="290" y="163">メイン視点 + 影 3 カスケードの 4 視点ぶん</text>
+    <text x="290" y="187" font-size="12" fill="#5fd4ff">出力：描くクラスタのリスト・描画引数（drawIndirect 用）</text>
+
+    <!-- 2 Geometry + HZB -->
+    <rect x="270" y="232" width="470" height="112" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <rect x="270" y="232" width="5" height="112" rx="2" fill="#3d8bff"/>
+    <text x="290" y="259" font-size="16" font-weight="600" fill="#f3f7fb">Geometry + HZB　G-buffer 描画</text>
+    <text x="724" y="259" font-size="11.5" fill="#3d8bff" text-anchor="end" font-family="Consolas, monospace">06・08 章</text>
+    <text x="290" y="284">描画 ① → HZB 生成 → 隠れていた物を再判定</text>
+    <text x="290" y="305">→ 描画 ②（見えるようになった物）→ HZB 生成</text>
+    <text x="290" y="329" font-size="12" fill="#3d8bff">出力：G-buffer・深度・HZB</text>
+
+    <!-- 3 Shadows -->
+    <rect x="270" y="374" width="470" height="112" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <rect x="270" y="374" width="5" height="112" rx="2" fill="#8a7dff"/>
+    <text x="290" y="401" font-size="16" font-weight="600" fill="#f3f7fb">Shadow maps　影</text>
+    <text x="724" y="401" font-size="11.5" fill="#8a7dff" text-anchor="end" font-family="Consolas, monospace">10 章</text>
+    <text x="290" y="426">太陽から見た深度だけを 3 段（近・中・遠）描画</text>
+    <text x="290" y="447">描くクラスタは ① で影用に選んだリストを使う</text>
+    <text x="290" y="471" font-size="12" fill="#8a7dff">出力：シャドウマップ</text>
+
+    <!-- 4 Volumetrics + AO -->
+    <rect x="270" y="516" width="470" height="112" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <rect x="270" y="516" width="5" height="112" rx="2" fill="#ff5fae"/>
+    <text x="290" y="543" font-size="16" font-weight="600" fill="#f3f7fb">Volumetrics + AO　光と遮蔽の下準備</text>
+    <text x="724" y="543" font-size="11.5" fill="#ff5fae" text-anchor="end" font-family="Consolas, monospace">10 章</text>
+    <text x="290" y="568">ライトのクラスタ割当 / SSAO + ぼかし</text>
+    <text x="290" y="589">体積フォグ：光を注入 → 奥行き方向に積分</text>
+    <text x="290" y="613" font-size="12" fill="#ff5fae">出力：ライトグリッド・AO・フォグ</text>
+
+    <!-- 5 Lighting + SSR -->
+    <rect x="270" y="658" width="470" height="112" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <rect x="270" y="658" width="5" height="112" rx="2" fill="#ffb65c"/>
+    <text x="290" y="685" font-size="16" font-weight="600" fill="#f3f7fb">Lighting + SSR　ライティング</text>
+    <text x="724" y="685" font-size="11.5" fill="#ffb65c" text-anchor="end" font-family="Consolas, monospace">09・10 章</text>
+    <text x="290" y="710">Deferred PBR（太陽・点光源・IBL）+ 画面空間反射</text>
+    <text x="290" y="731">空の描画とフォグの合成</text>
+    <text x="290" y="755" font-size="12" fill="#ffb65c">出力：HDR 画像（描画解像度）</text>
+
+    <!-- 6 TAAU -->
+    <rect x="270" y="800" width="470" height="112" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <rect x="270" y="800" width="5" height="112" rx="2" fill="#7dffb2"/>
+    <text x="290" y="827" font-size="16" font-weight="600" fill="#f3f7fb">TAAU　アップスケール</text>
+    <text x="724" y="827" font-size="11.5" fill="#7dffb2" text-anchor="end" font-family="Consolas, monospace">11 章</text>
+    <text x="290" y="852">前フレームの結果（履歴）と混ぜて高解像度にする</text>
+    <text x="290" y="873">例：1280×720 → 1920×1080</text>
+    <text x="290" y="897" font-size="12" fill="#7dffb2">出力：HDR 画像（出力解像度）</text>
+
+    <!-- 7 Post FX -->
+    <rect x="270" y="942" width="470" height="112" rx="4" fill="#0e151e" stroke="#2a3748"/>
+    <rect x="270" y="942" width="5" height="112" rx="2" fill="#c9d6e6"/>
+    <text x="290" y="969" font-size="16" font-weight="600" fill="#f3f7fb">Post FX　仕上げ</text>
+    <text x="724" y="969" font-size="11.5" fill="#c9d6e6" text-anchor="end" font-family="Consolas, monospace">12 章</text>
+    <text x="290" y="994">自動露出 / 被写界深度 / モーションブラー / ブルーム</text>
+    <text x="290" y="1015">トーンマップ・色調整</text>
+    <text x="290" y="1039" font-size="12" fill="#c9d6e6">出力：画面に表示</text>
+  </g>
+
+  <!-- stage-to-stage arrows (x = 505) -->
+  <g stroke="#8796a8" stroke-width="1.5" marker-end="url(#ff-arrow)">
+    <line x1="505" y1="202" x2="505" y2="229"/>
+    <line x1="505" y1="344" x2="505" y2="371"/>
+    <line x1="505" y1="486" x2="505" y2="513"/>
+    <line x1="505" y1="628" x2="505" y2="655"/>
+    <line x1="505" y1="770" x2="505" y2="797"/>
+    <line x1="505" y1="912" x2="505" y2="939"/>
+  </g>
+
+  <!-- readback: GPU stage 7 -> CPU ④ -->
+  <path d="M270,998 H219" fill="none" stroke="#8796a8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ff-arrow)"/>
+
+  <!-- HZB feedback: stage 2 -> stage 1 (next frame) -->
+  <path d="M740,288 H774 V146 H743" fill="none" stroke="#3d8bff" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ff-arrow-blue)"/>
+  <g font-size="12" fill="#c7d2de">
+    <text x="786" y="196" font-weight="600" fill="#3d8bff">HZB</text>
+    <text x="786" y="216">次フレームの</text>
+    <text x="786" y="234">オクルージョン</text>
+    <text x="786" y="252">判定に使う</text>
+  </g>
+
+  <!-- TAAU history feedback: stage 6 -> stage 5 (SSR) and TAAU itself -->
+  <path d="M740,856 H796 V714 H743" fill="none" stroke="#7dffb2" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ff-arrow-green)"/>
+  <g font-size="12" fill="#c7d2de">
+    <text x="808" y="762" font-weight="600" fill="#7dffb2">履歴</text>
+    <text x="808" y="782">次フレームの</text>
+    <text x="808" y="800">TAAU と SSR の</text>
+    <text x="808" y="818">反射に使う</text>
+  </g>
+
+  <!-- legend -->
+  <g font-size="12" fill="#8796a8">
+    <line x1="270" y1="1100" x2="314" y2="1100" stroke="#8796a8" stroke-width="1.5" marker-end="url(#ff-arrow)"/>
+    <text x="324" y="1104">同じフレーム内の流れ</text>
+    <line x1="490" y1="1100" x2="534" y2="1100" stroke="#8796a8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ff-arrow)"/>
+    <text x="544" y="1104">非同期・次フレームへの受け渡し</text>
+  </g>
+</svg>
+<figcaption>1 フレームの処理の流れ。左が CPU、中央が GPU の 7 つのパス（色は HUD の GPU passes と同じ）、右の点線は次のフレームへ受け渡すデータ</figcaption></figure>
+<p>図の読み方：</p>
+<ol><li><strong>CPU（左）</strong>は 3 つの準備だけをして <code>submit</code> し、GPU の完了を待たずに次のフレームへ進みます。</li><li><strong>GPU（中央）</strong>は上から順に 7 つのパスを実行します。各パスの「出力」が、下のパスの入力になります。</li><li><strong>カリング（①）が GPU の先頭</strong>にあるのがこのレンダラの特徴です。何をどの細かさで描くかを GPU 自身が決め、その結果（描画引数）でそのまま描画します。</li><li><strong>点線（右）</strong>は次のフレームへ受け渡すデータです。HZB は次フレームのオクルージョン判定に、TAAU の結果（履歴）は次フレームの TAAU と SSR に使います。</li><li>統計と GPU 時間は、数フレーム遅れて CPU（④）に届きます。HUD の数字はこれを表示しています。</li></ol>
 <p>この順序は <a href="https://github.com/kururu-zzz/web_gpu_renderer_demo/blob/main/public/src/render/renderer.js" class="src" title="public/src/render/renderer.js">renderer.js</a> の先頭コメントにもそのまま書いてあります。</p>
 <aside class="callout dx12"><div class="callout-label">DirectX 12</div><p>上の各ブロックは、DX12 なら 1 本または数本の <code>ID3D12GraphicsCommandList</code> に記録し、<code>ExecuteCommandLists</code> で投げる処理に相当します。<strong><span class="chip chip-warn">⚠ 違い</span></strong>：DX12 ではパスの間に <code>ResourceBarrier</code>（例：RTV → SRV の遷移や UAV バリア）を自分で挟む必要があります。WebGPU では、どのリソースがどう使われるかをパスの宣言から実装が判断し、<strong>バリアを自動で挿入</strong>します。その代わり、「同じパスの中で同じバッファを書き込みと読み取りの両方に使う」と検証エラーになる、というルールがあります（07 章で詳しく扱います）。</p>
 </aside>
